@@ -1,10 +1,11 @@
 from pathlib import Path
 from time import perf_counter
 
-import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.figure import Figure
 
 from .inference import infer
+from .plotting import MEDIA_DIR, save_figure
 from .simulation import _simulate_on_grid, time_grid
 
 
@@ -37,7 +38,9 @@ def evaluate(
     Return timings in seconds, simulation/inference time ratio, MSE, and mean
     absolute errors (MAE) in rad and rad/s. Relative errors are percentages
     computed with max(abs(reference), relative_error_floor) as the denominator
-    in each channel. If plot_path is set, save the comparison figure there.
+    in each channel. Save the comparison figure to plot_path if provided,
+    otherwise to Media/comparison.png. Pass show=False without a plot_path to
+    compute metrics only.
     """
     if not np.isfinite(relative_error_floor) or relative_error_floor <= 0:
         raise ValueError("relative_error_floor must be finite and positive.")
@@ -92,7 +95,8 @@ def evaluate(
     if not show and plot_path is None:
         return metrics
 
-    fig, axes = plt.subplots(2, 1, figsize=(13, 8), sharex=True)
+    fig = Figure(figsize=(13, 8))
+    axes = fig.subplots(2, 1, sharex=True)
     fig.subplots_adjust(right=0.72, hspace=0.35)
     fig.suptitle("Pendulum: inference vs simulation")
     for ax, prediction, reference, label in (
@@ -122,10 +126,5 @@ def evaluate(
     fig.text(0.75, 0.85, stats, va="top", fontsize=10, linespacing=1.5,
              bbox={"boxstyle": "round,pad=0.8", "facecolor": "whitesmoke", "edgecolor": "lightgray"})
 
-    if plot_path is not None:
-        fig.savefig(plot_path, dpi=150)
-    if show:
-        plt.show()
-    else:
-        plt.close(fig)
+    save_figure(fig, plot_path if plot_path is not None else MEDIA_DIR / "comparison.png")
     return metrics

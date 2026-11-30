@@ -1,10 +1,11 @@
 import argparse
 
 import numpy as np
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 
 from .evaluation import evaluate
 from .inference import infer
+from .plotting import MEDIA_DIR, save_figure
 from .simulation import _simulate_on_grid, time_grid
 
 def run_simulation(
@@ -20,15 +21,16 @@ def run_simulation(
     t = time_grid(duration, framerate)
     theta, omega = _simulate_on_grid(l, m, b, theta0, omega0, t)
 
-    fig, ax = plt.subplots(figsize=(12, 6))
+    fig = Figure(figsize=(12, 6))
+    ax = fig.subplots()
     ax.plot(t, theta, label='Angle (rad)')
     ax.plot(t, omega, label='Angular Velocity (rad/s)')
-    plt.title('Pendulum Simulation')
+    ax.set_title('Pendulum Simulation')
     ax.set_xlabel('Time (s)')
     ax.set_ylabel('Values')
     ax.legend()
 
-    plt.show()
+    save_figure(fig, MEDIA_DIR / "simulation.png")
 
 def run_inference(
     model_path: str = "models/model_3992.pth",
@@ -56,15 +58,16 @@ def run_inference(
         omega0=omega0
     )
 
-    fig, ax = plt.subplots(figsize=(12, 6))
+    fig = Figure(figsize=(12, 6))
+    ax = fig.subplots()
     ax.plot(t[1:], theta, label='Angle (rad)')
     ax.plot(t[1:], omega, label='Angular Velocity (rad/s)')
-    plt.title('Pendulum Simulation using Neural Network Inference')
+    ax.set_title('Pendulum Simulation using Neural Network Inference')
     ax.set_xlabel('Time (s)')
     ax.set_ylabel('Values')
     ax.legend()
 
-    plt.show()
+    save_figure(fig, MEDIA_DIR / "inference.png")
 
 def run(args):
     if args.mode == 'simulate':

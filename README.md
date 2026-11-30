@@ -28,6 +28,11 @@ python -m pendulum_surrogate.runner --mode infer --duration 20 --framerate 30 --
 python -m pendulum_surrogate.runner --mode evaluate --duration 10 --framerate 50 --model_path PATH_TO_CHECKPOINT
 python -m pendulum_surrogate.runner --mode evaluate --duration 20 --framerate 30 --model_path saved_runs\ko9ez1lx\model_600.pth
 ```
+
+The runner works without a graphical display. It creates `Media/` in the current
+directory and saves `simulation.png`, `inference.png`, or `comparison.png`
+according to the selected mode. Running a mode again replaces its PNG.
+
 First training : 1 combination dataset
 
 ```powershell

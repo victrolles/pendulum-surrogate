@@ -2,5 +2,6 @@ __pycache__/
 .venv/
 datasets/
 models/
+/Media/
 runs/
 wandb/
