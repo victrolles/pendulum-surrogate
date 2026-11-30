@@ -1,0 +1,12 @@
+dataset_dir: ../datasets
+method: random_sampling
+num_samples: 2048
+seed: 42
+duration: 20.0
+framerate: 30.0
+ranges:
+  l: [0.25, 3.0]
+  m: [0.25, 3.0]
+  b: [0.0, 0.5]
+  theta0: [-3.14, 3.14]
+  omega0: [0.0]

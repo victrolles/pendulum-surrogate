@@ -1,14 +1,13 @@
 program: pendulum_surrogate/train_sweep.py
 command:
-  - ./.venv/Scripts/python.exe
-  - -m
+  - ${interpreter}
+  - "-m"
   - pendulum_surrogate.train_sweep
-  # Fixed evaluation conditions: L, M, B, theta0, omega0.
-  - --unseen-case
-  - "2.2"
-  - "1.0"
+  - "--unseen-case"
+  - "4.0"
+  - "4.0"
   - "0.1"
-  - "1.5707963267948966"
+  - "1.0"
   - "0.0"
 method: grid
 metric:
@@ -16,12 +15,12 @@ metric:
   goal: minimize
 parameters:
   # Replace with the archive produced by configs/dataset.yaml.
-  dataset_path: {value: "configs/datasets/pendulum_dataset_5821200_c77562bbe2c74e47944a7886e592951b.npz"}
-  num_epochs: {values: [100]}
+  dataset_path: {value: "configs/datasets/pendulum_dataset_1234800_aa8f79033316407ebc505b3a2e788799.npz"}
+  num_epochs: {values: [50, 100]}
   seed: {value: 42}
   relative_error_floor: {value: 0.1}
-  train_batch_size: {value: 64}
-  eval_batch_size: {value: 64}
+  train_batch_size: {value: 65536}
+  eval_batch_size: {value: 65536}
   learning_rate: {value: 0.001}
-  hidden_size: {value: 64}
-  num_hidden_layers: {values: [1, 2]}
+  hidden_size: {values: [512, 1024]}
+  num_hidden_layers: {values: [2, 4]}
