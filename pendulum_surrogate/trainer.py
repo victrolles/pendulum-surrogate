@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from pathlib import Path
+from tqdm import tqdm
 
 import torch
 import torch.nn as nn
@@ -36,6 +37,7 @@ def train(dataset_path: str | Path | PendulumDataset,
         print("Using CPU")
 
     dataset = dataset_path if isinstance(dataset_path, PendulumDataset) else PendulumDataset(dataset_path)
+    print(f"Loaded dataset with {len(dataset)} samples from {dataset_path}")
     if split is None:
         split = train_test_split(np.arange(len(dataset)), test_size=0.2, random_state=42)
     train_indices, val_indices = split
@@ -46,6 +48,8 @@ def train(dataset_path: str | Path | PendulumDataset,
         batch_size = train_batch_size,
         shuffle = True,
         generator=shuffle_generator,
+        prefetch_factor=2,
+        num_workers = 4,
         pin_memory = True
     )
 
@@ -53,6 +57,8 @@ def train(dataset_path: str | Path | PendulumDataset,
         Subset(dataset, val_indices),
         batch_size = eval_batch_size,
         shuffle = False,
+        prefetch_factor=2,
+        num_workers = 2,
         pin_memory = True
     )
 
@@ -68,11 +74,18 @@ def train(dataset_path: str | Path | PendulumDataset,
     # Define the optimizer
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
 
+    # Define the scheduler
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer,
+        T_max=num_epochs,
+        eta_min=1e-6
+    )
+
     # Training loop
     for epoch in range(num_epochs):
         model.train()
         train_loss = 0.0
-        for inputs, targets in train_loader:
+        for inputs, targets in tqdm(train_loader):
             inputs = inputs.to(device, non_blocking=True)
             targets = targets.to(device, non_blocking=True)
 
@@ -93,7 +106,7 @@ def train(dataset_path: str | Path | PendulumDataset,
         model.eval()
         val_loss = 0.0
         with torch.no_grad():
-            for inputs, targets in eval_loader:
+            for inputs, targets in tqdm(eval_loader):
                 inputs = inputs.to(device, non_blocking=True)
                 targets = targets.to(device, non_blocking=True)
 
@@ -106,6 +119,7 @@ def train(dataset_path: str | Path | PendulumDataset,
         print(f"Epoch [{epoch+1}/{num_epochs}], Train Loss: {train_loss:.8e}, Val Loss: {val_loss:.8e}")
         if on_epoch is not None:
             on_epoch(epoch + 1, train_loss, val_loss)
+            scheduler.step()
 
     # Save the model
     model_dir = Path(model_dir)

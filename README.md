@@ -70,10 +70,37 @@ python -m pendulum_surrogate.runner `
     --omega0 0.0
 ```
 
-Third training : 162 combinations fixed dataset
+Third training : 2048 combinations random dataset
 
 ```powershell
-python -m pendulum_surrogate.generate_dataset --yaml configs\dataset\dataset_fixed_medium.yaml
+python -m pendulum_surrogate.generate_dataset --yaml configs/dataset/dataset_random_medium.yaml
+
+wandb sweep --project pendulum-surrogate configs/sweep/sweep_random_medium.yaml
+
+python -m pendulum_surrogate.runner \
+    --mode infer \
+    --duration 20 \
+    --framerate 30 \
+    --model_path saved_runs/d6zta8ci/model_1228800.pth \
+    --hidden_size 1024 \
+    --num_hidden_layers 4
+
+python -m pendulum_surrogate.runner `
+    --mode evaluate `
+    --duration 20 `
+    --framerate 30 `
+    --model_path saved_runs\ko9ez1lx\model_600.pth `
+    --l 1.0 `
+    --m 1.0 `
+    --b 0.1 `
+    --theta0 1.5707963267948966 `
+    --omega0 0.0
+```
+
+Third training : 2058 combinations fixed dataset
+
+```powershell
+python -m pendulum_surrogate.generate_dataset --yaml configs/dataset/dataset_fixed_medium.yaml
 
 wandb sweep --project pendulum-surrogate configs/sweep/sweep_fixed_medium.yaml
 
