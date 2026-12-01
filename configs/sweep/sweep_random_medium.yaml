@@ -17,11 +17,11 @@ metric:
 parameters:
   # Replace with the archive produced by configs/dataset.yaml.
   dataset_path: {value: "configs/datasets/pendulum_dataset_1228800_922b75c64edc4d17bef80f78206f05d5.npz"}
-  num_epochs: {values: [30]}
+  num_epochs: {values: [30, 60]}
   seed: {value: 42}
   relative_error_floor: {value: 0.1}
   train_batch_size: {value: 65536}
   eval_batch_size: {value: 65536}
   learning_rate: {values: [0.001]}
-  hidden_size: {value: 1024}
-  num_hidden_layers: {values: [4]}
+  hidden_size: {values: [256, 1024]}
+  num_hidden_layers: {values: [2, 4]}

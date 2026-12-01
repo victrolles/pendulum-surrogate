@@ -3,7 +3,7 @@ from pathlib import Path
 from matplotlib.figure import Figure
 
 
-MEDIA_DIR = Path("Media")
+MEDIA_DIR = Path("media")
 
 
 def save_figure(fig: Figure, path: str | Path) -> None:
