@@ -3,12 +3,6 @@ command:
   - ${interpreter}
   - "-m"
   - pendulum_surrogate.train_sweep
-  - "--unseen-case"
-  - "4.0"
-  - "4.0"
-  - "0.1"
-  - "1.0"
-  - "0.0"
 method: random
 run_cap: 12
 metric:
@@ -16,12 +10,12 @@ metric:
   goal: minimize
 parameters:
   # Replace with the archive produced by configs/dataset.yaml.
-  dataset_path: {value: "configs/datasets/pendulum_dataset_1228800_922b75c64edc4d17bef80f78206f05d5.npz"}
-  num_epochs: {values: [30, 60]}
+  dataset_path: {value: "configs/datasets/pendulum_dataset_2457600_cec412f8da8b4be88f3a2fc17d820fde.npz"}
+  num_epochs: {value: 30}
   seed: {value: 42}
   relative_error_floor: {value: 0.1}
-  train_batch_size: {value: 65536}
+  train_batch_size: {values: [16384, 65536]}
   eval_batch_size: {value: 65536}
-  learning_rate: {values: [0.001]}
-  hidden_size: {values: [256, 1024]}
+  learning_rate: {values: [0.0001, 0.0005, 0.001]}
+  hidden_size: {values: [64, 256, 1024]}
   num_hidden_layers: {values: [2, 4]}

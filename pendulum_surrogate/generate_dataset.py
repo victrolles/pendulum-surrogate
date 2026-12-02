@@ -28,7 +28,7 @@ def _generate_from_yaml(path: Path) -> Path:
     missing = required - config.keys()
     if missing:
         raise ValueError(f"Missing configuration fields: {', '.join(sorted(missing))}")
-    unknown = config.keys() - required - {"dataset_dir", "num_samples", "seed"}
+    unknown = config.keys() - required - {"dataset_dir", "num_samples", "seed", "val_fraction", "split_seed"}
     if unknown:
         raise ValueError(f"Unknown configuration fields: {', '.join(sorted(unknown))}")
 
@@ -72,6 +72,8 @@ def _generate_from_yaml(path: Path) -> Path:
         duration=config["duration"],
         framerate=config["framerate"],
         seed=seed,
+        val_fraction=config.get("val_fraction", 0.2),
+        split_seed=config.get("split_seed", 42),
         **range_arguments,
     )
 

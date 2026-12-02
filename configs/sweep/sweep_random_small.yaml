@@ -3,13 +3,6 @@ command:
   - ./.venv/Scripts/python.exe
   - -m
   - pendulum_surrogate.train_sweep
-  # Fixed evaluation conditions: L, M, B, theta0, omega0.
-  - --unseen-case
-  - "2.2"
-  - "1.0"
-  - "0.1"
-  - "1.5707963267948966"
-  - "0.0"
 method: random
 run_cap: 12
 metric:

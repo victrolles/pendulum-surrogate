@@ -32,6 +32,8 @@ def generate_dataset(
     framerate: float = 50.0,
     *,
     seed: int | None = None,
+    val_fraction: float = 0.2,
+    split_seed: int = 42,
     t: np.ndarray | None = None,
 ) -> Path:
     """Save physical parameters, state trajectories and JSON metadata in an NPZ.
@@ -90,21 +92,62 @@ def generate_dataset(
     num_steps = len(t) - 1
     duration = float(t[-1] - t[0])
     time_step = duration / num_steps
-    parameters = np.empty((num_samples, 3))
-    states = np.empty((num_samples, len(t), 2))
-    for index, (l, m, b, theta0, omega0) in enumerate(tqdm(combinations, total=num_samples)):
+    if num_steps < 2:
+        raise ValueError("Each trajectory needs at least two transitions for train and val_seen.")
+    if type(val_fraction) not in (int, float) or not 0 < val_fraction < 1:
+        raise ValueError("val_fraction must be between zero and one.")
+    if type(split_seed) is not int or split_seed < 0:
+        raise ValueError("split_seed must be a nonnegative integer.")
+    split_rng = np.random.default_rng(split_seed)
+    seen = np.asarray(list(combinations))
+    occupied = {tuple(row) for row in seen.astype(np.float32)}
+    if len(occupied) != len(seen):
+        raise ValueError("Duplicate training configurations at float32 precision.")
+    lows = np.array([v.min() for v in ranges.values()])
+    highs = np.array([v.max() for v in ranges.values()])
+    if np.array_equal(lows.astype(np.float32), highs.astype(np.float32)):
+        raise ValueError("Generating val_unseen requires at least one nonconstant parameter range.")
+    unseen = []
+    for _ in range(100):
+        candidates = split_rng.uniform(lows, highs, size=(num_samples - len(unseen), 5))
+        for row in candidates:
+            key = tuple(row.astype(np.float32))
+            if key not in occupied:
+                unseen.append(row)
+                occupied.add(key)
+        if len(unseen) == num_samples:
+            break
+    else:
+        raise ValueError("Could not draw enough distinct unseen configurations within the ranges.")
+
+    val_steps = min(num_steps - 1, max(1, round(val_fraction * num_steps)))
+    train = np.empty((num_samples, num_steps - val_steps), dtype=np.int64)
+    val_seen = np.empty((num_samples, val_steps), dtype=np.int64)
+    val_unseen = np.empty_like(val_seen)
+    for i in range(num_samples):
+        steps = split_rng.permutation(num_steps)
+        train[i] = i * num_steps + np.sort(steps[val_steps:])
+        val_seen[i] = i * num_steps + np.sort(steps[:val_steps])
+        val_unseen[i] = (num_samples + i) * num_steps + np.sort(steps[:val_steps])
+
+    configurations = np.concatenate((seen, unseen))
+    parameters = configurations[:, :3].copy()
+    states = np.empty((len(configurations), len(t), 2))
+    for index, (l, m, b, theta0, omega0) in enumerate(tqdm(configurations)):
         theta, omega = _simulate_on_grid(l, m, b, theta0, omega0, t)
         if len(theta) != len(t) or len(omega) != len(t):
             raise ValueError("Simulation did not return a state at every requested time.")
         if not np.isfinite(theta).all() or not np.isfinite(omega).all():
             raise ValueError("Simulation returned a non-finite state.")
-        parameters[index] = l, m, b
         states[index, :, 0] = theta
         states[index, :, 1] = omega
 
-    num_transitions = num_samples * num_steps
+    num_transitions = len(configurations) * num_steps
     metadata = {
-        "schema_version": 2,
+        "schema_version": 3,
+        "split_seed": split_seed,
+        "val_fraction": val_fraction,
+        "num_unseen_trajectories": num_samples,
         "method": method.value,
         "seed": seed,
         "random_generator": "PCG64" if seed is not None else None,
@@ -116,6 +159,7 @@ def generate_dataset(
         "time_step": time_step,
         "num_points": len(t),
         "num_transitions": num_transitions,
+        "partition_sizes": {"train": train.size, "val_seen": val_seen.size, "val_unseen": val_unseen.size},
         "numpy_version": np.__version__,
         "scipy_version": scipy.__version__,
     }
@@ -125,7 +169,9 @@ def generate_dataset(
     with TemporaryDirectory(dir=dataset_dir) as temp_dir:
         temp_path = Path(temp_dir) / output_path.name
         np.savez_compressed(
-            temp_path, parameters=parameters, states=states, metadata=json.dumps(metadata, allow_nan=False)
+            temp_path, parameters=parameters, states=states, train=train.ravel(),
+                            val_seen=val_seen.ravel(), val_unseen=val_unseen.ravel(),
+                            metadata=json.dumps(metadata, allow_nan=False)
         )
         temp_path.replace(output_path)
     print(f"Dataset saved to {output_path}")

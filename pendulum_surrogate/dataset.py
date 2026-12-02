@@ -14,6 +14,10 @@ class PendulumDataset(Dataset):
         with np.load(path, allow_pickle=False) as archive:
             self.metadata = json.loads(archive["metadata"].item()) if "metadata" in archive.files else {}
 
+            self.splits = {name: archive[name] for name in (
+                "train", "val_seen", "val_unseen"
+            ) if name in archive.files}
+
             if "dataset" in archive.files:
                 rows = archive["dataset"]
                 if rows.ndim != 2 or rows.shape[1] != 7:
@@ -57,12 +61,15 @@ class PendulumDataset(Dataset):
         l, m, b, theta0, omega0 = self._initial_conditions[trajectory].tolist()
         return l, m, b, theta0, omega0
 
-    def has_initial_conditions(self, conditions: tuple[float, ...]) -> bool:
+    def has_initial_conditions(self, conditions: tuple[float, ...], *, training_only: bool = False) -> bool:
         """Check for a matching trajectory at the model's input precision."""
         if self._rows is not None:
             raise ValueError("Initial conditions by trajectory require a compact archive.")
+        conditions_to_check = self._initial_conditions
+        if training_only and "train" in self.splits:
+            conditions_to_check = conditions_to_check[:self.metadata["num_samples"]]
         return bool(np.any(np.all(
-            self._initial_conditions.astype(np.float32) == np.asarray(conditions, dtype=np.float32),
+            conditions_to_check.astype(np.float32) == np.asarray(conditions, dtype=np.float32),
             axis=1,
         )))
 

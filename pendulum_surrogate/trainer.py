@@ -5,8 +5,6 @@ from tqdm import tqdm
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, Subset
-import numpy as np
-from sklearn.model_selection import train_test_split
 
 from .dataset import PendulumDataset
 from .model import PendulumModel
@@ -20,9 +18,8 @@ def train(dataset_path: str | Path | PendulumDataset,
           eval_batch_size: int = 64,
           num_epochs: int = 20,
           *,
-          split: tuple[np.ndarray, np.ndarray] | None = None,
           seed: int | None = None,
-          on_epoch: Callable[[int, float, float], None] | None = None) -> Path:
+          on_epoch: Callable[[int, float, dict[str, float]], None] | None = None) -> Path:
 
     if seed is not None:
         torch.manual_seed(seed)
@@ -38,13 +35,12 @@ def train(dataset_path: str | Path | PendulumDataset,
 
     dataset = dataset_path if isinstance(dataset_path, PendulumDataset) else PendulumDataset(dataset_path)
     print(f"Loaded dataset with {len(dataset)} samples from {dataset_path}")
-    if split is None:
-        split = train_test_split(np.arange(len(dataset)), test_size=0.2, random_state=42)
-    train_indices, val_indices = split
+    if dataset.splits.keys() != {"train", "val_seen", "val_unseen"}:
+        raise ValueError("Regenerate this dataset to store train, val_seen and val_unseen partitions.")
 
     # Create dataloaders
     train_loader = DataLoader(
-        Subset(dataset, train_indices),
+        Subset(dataset, dataset.splits["train"]),
         batch_size = train_batch_size,
         shuffle = True,
         generator=shuffle_generator,
@@ -53,12 +49,21 @@ def train(dataset_path: str | Path | PendulumDataset,
         pin_memory = True
     )
 
-    eval_loader = DataLoader(
-        Subset(dataset, val_indices),
+    eval_seen_loader = DataLoader(
+        Subset(dataset, dataset.splits["val_seen"]),
         batch_size = eval_batch_size,
         shuffle = False,
         prefetch_factor=2,
-        num_workers = 2,
+        num_workers = 4,
+        pin_memory = True
+    )
+
+    eval_unseen_loader = DataLoader(
+        Subset(dataset, dataset.splits["val_unseen"]),
+        batch_size = eval_batch_size,
+        shuffle = False,
+        prefetch_factor=2,
+        num_workers = 4,
         pin_memory = True
     )
 
@@ -81,8 +86,10 @@ def train(dataset_path: str | Path | PendulumDataset,
         eta_min=1e-6
     )
 
-    # Training loop
+    # Epoch loop
     for epoch in range(num_epochs):
+
+        # Training loop
         model.train()
         train_loss = 0.0
         for inputs, targets in tqdm(train_loader):
@@ -103,23 +110,44 @@ def train(dataset_path: str | Path | PendulumDataset,
         train_loss /= len(train_loader.dataset)
 
         # Evaluation loop
-        model.eval()
-        val_loss = 0.0
-        with torch.no_grad():
-            for inputs, targets in tqdm(eval_loader):
-                inputs = inputs.to(device, non_blocking=True)
-                targets = targets.to(device, non_blocking=True)
+        eval_losses = {}
+        if (epoch + 1) % 10 == 0 or epoch + 1 == num_epochs:
+            model.eval()
+            eval_seen_loss = 0.0
+            eval_unseen_loss = 0.0
+            with torch.no_grad():
 
-                outputs = model(inputs)
-                loss = criterion(outputs, targets)
-                val_loss += loss.item() * inputs.size(0)
+                # Evaluate on seen validation set
+                for inputs, targets in eval_seen_loader:
+                    inputs = inputs.to(device, non_blocking=True)
+                    targets = targets.to(device, non_blocking=True)
 
-        val_loss /= len(eval_loader.dataset)
+                    outputs = model(inputs)
+                    loss = criterion(outputs, targets)
+                    eval_seen_loss += loss.item() * inputs.size(0)
 
-        print(f"Epoch [{epoch+1}/{num_epochs}], Train Loss: {train_loss:.8e}, Val Loss: {val_loss:.8e}")
+                eval_seen_loss /= len(eval_seen_loader.dataset)
+                eval_losses["val_seen"] = eval_seen_loss
+
+                # Evaluate on unseen validation set
+                for inputs, targets in eval_unseen_loader:
+                    inputs = inputs.to(device, non_blocking=True)
+                    targets = targets.to(device, non_blocking=True)
+
+                    outputs = model(inputs)
+                    loss = criterion(outputs, targets)
+                    eval_unseen_loss += loss.item() * inputs.size(0)
+
+                eval_unseen_loss /= len(eval_unseen_loader.dataset)
+                eval_losses["val_unseen"] = eval_unseen_loss
+            print(f"Epoch [{epoch+1}/{num_epochs}], Train Loss: {train_loss:.8e}, Val Seen Loss: {eval_seen_loss:.8e}, Val Unseen Loss: {eval_unseen_loss:.8e}")
+        else:
+            print(f"Epoch [{epoch+1}/{num_epochs}], Train Loss: {train_loss:.8e}")
+
         if on_epoch is not None:
-            on_epoch(epoch + 1, train_loss, val_loss)
-            scheduler.step()
+            on_epoch(epoch + 1, train_loss, eval_losses)
+
+        scheduler.step()
 
     # Save the model
     model_dir = Path(model_dir)

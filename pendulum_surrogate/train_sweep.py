@@ -12,6 +12,7 @@ from .evaluation import evaluate
 from .trainer import train
 
 
+ROLLOUTS_PER_PARTITION = 10
 CONDITIONS = ("l", "m", "b", "theta0", "omega0")
 RELATIVE_ERRORS = (
     ("theta_relative_error_pct", "Angle (θ)"),
@@ -20,11 +21,14 @@ RELATIVE_ERRORS = (
 
 
 def _run_summary(history, rollouts):
-    metrics_by_case = {rollout["case"]: rollout["metrics"] for rollout in rollouts}
+    metrics_by_case = {}
+    for rollout in rollouts:
+        metrics_by_case.setdefault(rollout["case"], rollout["metrics"])
     last_epoch = history[-1]
     summary = {
         "train_loss": last_epoch["train_loss"],
-        "val_loss": last_epoch["val_loss"],
+        "val_seen_loss": last_epoch["val_seen_loss"],
+        "val_unseen_loss": last_epoch["val_unseen_loss"],
     }
     for case in ("unseen", "learned"):
         if case in metrics_by_case:
@@ -64,10 +68,8 @@ def train_run(
 
     if learned_trajectory is None:
         learned_trajectory = config.get("learned_trajectory", 0)
-    if type(learned_trajectory) is not int or not 0 <= learned_trajectory < dataset.num_trajectories:
+    if type(learned_trajectory) is not int or not 0 <= learned_trajectory < dataset.metadata.get("num_samples", dataset.num_trajectories):
         raise ValueError("learned_trajectory must be a zero-based trajectory index in the dataset.")
-    learned_case = dict(zip(CONDITIONS, dataset.initial_conditions(learned_trajectory), strict=True))
-    cases = {"learned": learned_case}
     if unseen_case is None:
         unseen_case = config.get("unseen_case")
     if unseen_case is not None:
@@ -78,30 +80,56 @@ def train_run(
             raise ValueError("unseen_case must contain finite numbers.")
         if unseen_case["l"] <= 0 or unseen_case["m"] <= 0:
             raise ValueError("unseen_case requires positive length and mass.")
-        if dataset.has_initial_conditions(values):
+        if dataset.has_initial_conditions(values, training_only=True):
             raise ValueError("unseen_case matches a trajectory in the training dataset.")
-        cases["unseen"] = unseen_case
 
-    all_indices = np.arange(len(dataset))
+    cases = []
+    for case, partition in (("learned", "val_seen"), ("unseen", "val_unseen")):
+        if partition not in dataset.splits:
+            raise ValueError(f"Regenerate this dataset to store the {partition} partition.")
+        trajectories = np.unique(dataset.splits[partition] // num_steps)
+        if case == "learned":
+            # Keep the configured rollout first for the existing sweep objective.
+            if learned_trajectory not in trajectories:
+                raise ValueError("learned_trajectory must belong to val_seen.")
+            trajectories = trajectories[trajectories != learned_trajectory]
+            selected = [learned_trajectory]
+        else:
+            selected = []
+            if unseen_case is not None:
+                cases.append((case, unseen_case, Path("evaluation_unseen.png"), "Unseen (manual)"))
+        count = min(ROLLOUTS_PER_PARTITION - len(selected), len(trajectories))
+        positions = np.linspace(0, len(trajectories) - 1, num=count, dtype=int)
+        selected.extend(trajectories[positions].tolist())
+        for number, trajectory in enumerate(selected, start=1):
+            conditions = dict(zip(CONDITIONS, dataset.initial_conditions(trajectory), strict=True))
+            path = Path(f"evaluation_{case}") / f"{number:02d}.png"
+            cases.append((case, conditions, path, f"{case.title()} {number}"))
+
     with dataset_path.open("rb") as source:
         dataset_sha256 = file_digest(source, "sha256").hexdigest()
     config.update({
         "dataset_sha256": dataset_sha256,
         "time_step": time_step,
-        "epoch_evaluation_data": "training_transitions",
+        "epoch_evaluation_data": ["val_seen", "val_unseen"],
     })
 
     run_dir = Path("runs") / run.id
     run_dir.mkdir(parents=True, exist_ok=True)
     run.define_metric("epoch", hidden=True, summary="none")
     run.define_metric("loss/train", step_metric="epoch", summary="none")
-    run.define_metric("loss/eval", step_metric="epoch", summary="none")
+    for name in ("val_seen", "val_unseen"):
+        run.define_metric(f"loss/{name}", step_metric="epoch", summary="none")
     history = []
 
-    def log_epoch(epoch: int, train_loss: float, val_loss: float) -> None:
-        metrics = {"epoch": epoch, "train_loss": train_loss, "val_loss": val_loss}
+    def log_epoch(epoch: int, train_loss: float, eval_losses: dict[str, float]) -> None:
+        metrics = {"epoch": epoch, "train_loss": train_loss}
+        wandb_metrics = {"epoch": epoch, "loss/train": train_loss}
+        for name, value in eval_losses.items():
+            metrics[f"{name}_loss"] = value
+            wandb_metrics[f"loss/{name}"] = value
         history.append(metrics)
-        run.log({"epoch": epoch, "loss/train": train_loss, "loss/eval": val_loss})
+        run.log(wandb_metrics)
 
     model_path = train(
         dataset,
@@ -112,7 +140,6 @@ def train_run(
         train_batch_size=config["train_batch_size"],
         eval_batch_size=config["eval_batch_size"],
         num_epochs=num_epochs,
-        split=(all_indices, all_indices),
         seed=config["seed"],
         on_epoch=log_epoch,
     )
@@ -120,8 +147,9 @@ def train_run(
     rollouts = []
     plots = {}
     error_panels = ["<h3>Relative errors</h3>"]
-    for case, conditions in cases.items():
-        plot_path = run_dir / f"evaluation_{case}.png"
+    for case, conditions, relative_path, label in cases:
+        plot_path = run_dir / relative_path
+        plot_path.parent.mkdir(parents=True, exist_ok=True)
         metrics = evaluate(
             model_path,
             hidden_size=config["hidden_size"],
@@ -138,15 +166,18 @@ def train_run(
             "case": case,
             "initial_conditions": conditions,
             "metrics": metrics,
-            "plot": plot_path.name,
+            "plot": relative_path.as_posix(),
         })
-        plots[f"evaluation/{case}"] = wandb.Image(str(plot_path))
+        plot_key = f"evaluation/{case}"
+        if relative_path.parent != Path("."):
+            plot_key = f"{plot_key}/{relative_path.stem}"
+        plots[plot_key] = wandb.Image(str(plot_path))
         values = " · ".join(
             f"{label} <strong>{metrics[key]:.2f}%</strong>" for key, label in RELATIVE_ERRORS
         )
-        error_panels.append(f"<h4>{case.title()}</h4><p>{values}</p>")
+        error_panels.append(f"<h4>{label}</h4><p>{values}</p>")
         print(
-            f"{case.title()} rollout relative errors: "
+            f"{label} rollout relative errors: "
             f"theta {metrics['theta_relative_error_pct']:.2f}%, "
             f"omega {metrics['omega_relative_error_pct']:.2f}%"
         )
