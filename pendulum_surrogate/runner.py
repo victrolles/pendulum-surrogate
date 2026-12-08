@@ -11,7 +11,7 @@ from .simulation import _simulate_on_grid, time_grid
 def run_simulation(
     l: float = 1.0,             # length of the pendulum (m)
     m: float = 1.0,             # mass of the pendulum (kg)
-    b: float = 0.1,             # damping coefficient (kg/s)
+    b: float = 0.1,             # model damping parameter (kg/(m^2*s))
     theta0: float = np.pi / 4,  # initial angle (45 degrees)
     omega0: float = 0.0,        # initial angular velocity (rad/s)
     duration: float = 10.0,
@@ -120,7 +120,7 @@ def parse_args():
     parser.add_argument('--m', type=float, default=1.0,
                         help="Pendulum mass in kilograms (simulate, infer, and evaluate modes).")
     parser.add_argument('--b', type=float, default=0.1,
-                        help="Damping coefficient in kg/s (simulate, infer, and evaluate modes).")
+                        help="Model damping parameter in kg/(m^2*s) (simulate, infer, and evaluate modes).")
     parser.add_argument('--theta0', type=float, default=np.pi / 4,
                         help="Initial angle in radians (simulate, infer, and evaluate modes).")
     parser.add_argument('--omega0', type=float, default=0.0,

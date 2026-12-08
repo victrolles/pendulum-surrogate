@@ -25,7 +25,7 @@ def time_grid(duration: float, framerate: float, *, start_time: float = 0.0) -> 
 def simulate(
         l: float = 1.0,       # length of the pendulum (m)
         m: float = 1.0,       # mass of the pendulum (kg)
-        b: float = 0.2,       # damping coefficient (kg/s)
+        b: float = 0.2,       # model damping parameter (kg/(m^2*s))
         theta0: float = 0.0,  # initial angle (radians)
         omega0: float = 0.0,  # initial angular velocity (rad/s)
         duration: float = 10.0,  # simulation duration (s)
@@ -42,6 +42,7 @@ def _simulate_on_grid(
     def pendulum(t, y):
         theta, omega = y
         dtheta = omega
+        # Effective damping rate: gamma = b*l^2/m (1/s).
         domega = -(G / l) * np.sin(theta) - (b / m * l * l) * omega
         return [dtheta, domega]
 

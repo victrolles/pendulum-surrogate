@@ -1,3 +1,29 @@
+## Pendulum model and damping
+
+The simulator uses the following equations, with gravity `g = 9.81 m/s^2`:
+
+$$
+\dot{\theta} = \omega,\qquad
+\dot{\omega} = -\frac{g}{\ell}\sin\theta - \frac{b\ell^2}{m}\omega.
+$$
+
+Here `l` is the length in meters, `m` is the mass in kilograms, and `b` is an
+experimental damping parameter in **`kg/(m^2*s)`** (kilograms divided by square
+meters and seconds). The effective damping rate is `gamma = b*l^2/m`, in `1/s`.
+At fixed mass and `b`, doubling the length multiplies this rate by four.
+For nonnegative `b`, the damping term opposes motion and dissipates mechanical
+energy.
+
+The equivalent viscous force coefficient in `F = -b_force*v` is
+`b_force = b*l^2`, in `kg/s`. The equivalent viscous torque coefficient in
+`torque = -b_torque*omega` is `b_torque = b*l^4`, in `kg*m^2/s`.
+
+This interpretation preserves the existing numerical equation and parameter
+values used for experiments. Correcting the documented unit requires no dataset
+regeneration or model retraining.
+
+## Usage
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1

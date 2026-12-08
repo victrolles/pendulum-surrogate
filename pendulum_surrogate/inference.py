@@ -14,7 +14,7 @@ def infer(
         num_steps: int = 1000,      # number of inference steps
         l: float = 1.0,             # length of the pendulum (m)
         m: float = 1.0,             # mass of the pendulum (kg)
-        b: float = 0.1,             # damping coefficient (kg/s)
+        b: float = 0.1,             # model damping parameter (kg/(m^2*s))
         theta0: float = np.pi / 4,  # initial angle (radians)
         omega0: float = 0.0,        # initial angular velocity (rad/s)
         *,
