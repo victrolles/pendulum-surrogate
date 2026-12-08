@@ -9,6 +9,8 @@ metric:
   name: learned_rollout_theta_relative_error_pct
   goal: minimize
 parameters:
+  physics_aware_loss: {values: [false, true]}
+  physics_loss_weight: {value: 0.1}
   # Replace with the archive produced by configs/dataset.yaml.
   dataset_path: {value: "datasets/pendulum_dataset_16000_dc0ffe756dc6413aba7f6657a77b6f88.npz"}
   num_epochs: {values: [500, 1000]}

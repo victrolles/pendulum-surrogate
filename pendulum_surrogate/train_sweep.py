@@ -30,6 +30,9 @@ def _run_summary(history, rollouts):
         "val_seen_loss": last_epoch["val_seen_loss"],
         "val_unseen_loss": last_epoch["val_unseen_loss"],
     }
+    for name in ("train_data_loss", "train_physics_loss"):
+        if name in last_epoch:
+            summary[name] = last_epoch[name]
     for case in ("unseen", "learned"):
         if case in metrics_by_case:
             for key, _ in RELATIVE_ERRORS:
@@ -112,20 +115,22 @@ def train_run(
         "dataset_sha256": dataset_sha256,
         "time_step": time_step,
         "epoch_evaluation_data": ["val_seen", "val_unseen"],
+        "physics_aware_loss": config.get("physics_aware_loss", False),
+        "physics_loss_weight": config.get("physics_loss_weight", 0.1),
     })
 
     run_dir = Path("runs") / run.id
     run_dir.mkdir(parents=True, exist_ok=True)
     run.define_metric("epoch", hidden=True, summary="none")
     run.define_metric("loss/train", step_metric="epoch", summary="none")
-    for name in ("val_seen", "val_unseen"):
+    for name in ("train_data", "train_physics", "val_seen", "val_unseen"):
         run.define_metric(f"loss/{name}", step_metric="epoch", summary="none")
     history = []
 
-    def log_epoch(epoch: int, train_loss: float, eval_losses: dict[str, float]) -> None:
+    def log_epoch(epoch: int, train_loss: float, losses: dict[str, float]) -> None:
         metrics = {"epoch": epoch, "train_loss": train_loss}
         wandb_metrics = {"epoch": epoch, "loss/train": train_loss}
-        for name, value in eval_losses.items():
+        for name, value in losses.items():
             metrics[f"{name}_loss"] = value
             wandb_metrics[f"loss/{name}"] = value
         history.append(metrics)
@@ -141,6 +146,8 @@ def train_run(
         eval_batch_size=config["eval_batch_size"],
         num_epochs=num_epochs,
         seed=config["seed"],
+        physics_aware_loss=config["physics_aware_loss"],
+        physics_loss_weight=config["physics_loss_weight"],
         on_epoch=log_epoch,
     )
 

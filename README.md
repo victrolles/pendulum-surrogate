@@ -22,6 +22,51 @@ This interpretation preserves the existing numerical equation and parameter
 values used for experiments. Correcting the documented unit requires no dataset
 regeneration or model retraining.
 
+## Physics-aware training
+
+Sweep configurations can compare the original data-only training with
+physics-aware training:
+
+```yaml
+parameters:
+  physics_aware_loss: {values: [false, true]}
+  physics_loss_weight: {value: 0.1}
+```
+
+Use `physics_aware_loss: {value: true}` to enable it for every run, or
+`{value: false}` to keep data-only training. Omitting this setting also defaults
+to `false`. Comparing both values doubles the configurations in a grid sweep;
+random sweeps keep their existing `run_cap`.
+
+With physics enabled, `trainer.physical_residual_loss` checks each predicted
+transition using the trapezoidal approximation:
+
+$$
+a(\theta,\omega)=-\frac{g}{\ell}\sin\theta-\frac{b\ell^2}{m}\omega,
+$$
+
+$$
+r_\theta=\hat\theta_{n+1}-\theta_n
+  -\frac{\Delta t}{2}(\omega_n+\hat\omega_{n+1}),\qquad
+r_\omega=\hat\omega_{n+1}-\omega_n
+  -\frac{\Delta t}{2}\left[a(\theta_n,\omega_n)
+    +a(\hat\theta_{n+1},\hat\omega_{n+1})\right].
+$$
+
+The objective is `loss_data + physics_loss_weight * loss_physics`, where
+`loss_physics` is the mean squared residual over both channels and the batch.
+Residuals use state increments, with the same channel weighting as the existing
+data MSE, rather than dividing by `dt`. The time step comes from the dataset's
+`time_step` metadata; no new dataset fields or model inputs are needed.
+The approximation introduces a small residual even for accurate simulations,
+so `physics_loss_weight` controls a trade-off rather than imposing exact equality.
+
+W&B logs the total objective as `loss/train` and the unweighted components as
+`loss/train_data` and `loss/train_physics` (the latter when enabled).
+The saved `metrics.json` records these components as well. Validation losses
+`loss/val_seen` and `loss/val_unseen` remain data-only MSE so both training modes
+can be compared on the same metric.
+
 ## Usage
 
 ```powershell
